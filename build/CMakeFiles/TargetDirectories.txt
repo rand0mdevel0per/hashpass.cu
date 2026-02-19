@@ -1,0 +1,4 @@
+E:/hashpassgpu/build/CMakeFiles/argon2_pow_miner.dir
+E:/hashpassgpu/build/CMakeFiles/INSTALL.dir
+E:/hashpassgpu/build/CMakeFiles/ALL_BUILD.dir
+E:/hashpassgpu/build/CMakeFiles/ZERO_CHECK.dir

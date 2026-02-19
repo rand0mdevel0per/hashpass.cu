@@ -1,0 +1,17 @@
+Downloading https://github.com/curl/curl/archive/curl-8_18_0.tar.gz -> curl-curl-curl-8_18_0.tar.gz
+Successfully downloaded curl-curl-curl-8_18_0.tar.gz
+-- Extracting source C:/Users/ASUS/AppData/Local/vcpkg/downloads/curl-curl-curl-8_18_0.tar.gz
+-- Applying patch dependencies.patch
+-- Applying patch winsock.diff
+-- Using source at E:/hashpassgpu/build/vcpkg_installed/vcpkg/blds/curl/src/url-8_18_0-c0c48377da.clean
+-- Using cached msys2-mingw-w64-x86_64-pkgconf-1~2.4.3-1-any.pkg.tar.zst
+-- Using cached msys2-msys2-runtime-3.6.2-2-x86_64.pkg.tar.zst
+-- Using msys root at C:/Users/ASUS/AppData/Local/vcpkg/downloads/tools/msys2/9272adbcaf19caef
+-- Configuring x64-windows
+-- Building x64-windows-dbg
+-- Building x64-windows-rel
+-- Fixing pkgconfig file: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/curl_x64-windows/lib/pkgconfig/libcurl.pc
+-- Fixing pkgconfig file: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/curl_x64-windows/debug/lib/pkgconfig/libcurl.pc
+-- Installing: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/curl_x64-windows/share/curl/vcpkg-cmake-wrapper.cmake
+-- Installing: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/curl_x64-windows/share/curl/usage
+-- Performing post-build validation

@@ -1,0 +1,15 @@
+# This is a generated file.  Do not edit.
+buildinfo.configure.tool: cmake
+buildinfo.configure.command: D:/CMake/bin/cmake.exe
+buildinfo.configure.version: 4.1.1
+buildinfo.configure.args:
+buildinfo.configure.generator: Ninja
+buildinfo.configure.make: C:/Users/ASUS/AppData/Local/vcpkg/downloads/tools/ninja/1.13.1-windows/ninja.exe
+buildinfo.host.cpu: AMD64
+buildinfo.host.os: Windows
+buildinfo.target.cpu: AMD64
+buildinfo.target.os: Windows
+buildinfo.target.flags: WIN32 MSVC-1944 VCPKG
+buildinfo.compiler: MSVC
+buildinfo.compiler.version: 19.44.35215.0
+buildinfo.sysroot: 

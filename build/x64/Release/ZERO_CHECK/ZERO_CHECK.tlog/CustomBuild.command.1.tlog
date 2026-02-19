@@ -1,0 +1,10 @@
+^E:\HASHPASSGPU\BUILD\CMAKEFILES\12BCBAA00A67F484C5818AAECABAE1BB\GENERATE.STAMP.RULE
+setlocal
+D:\CMake\bin\cmake.exe -SE:/hashpassgpu -BE:/hashpassgpu/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file E:/hashpassgpu/build/argon2_pow_miner.sln
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

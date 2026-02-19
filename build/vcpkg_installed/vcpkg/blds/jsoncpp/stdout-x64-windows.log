@@ -1,0 +1,14 @@
+Downloading https://github.com/open-source-parsers/jsoncpp/archive/1.9.6.tar.gz -> open-source-parsers-jsoncpp-1.9.6.tar.gz
+Successfully downloaded open-source-parsers-jsoncpp-1.9.6.tar.gz
+-- Extracting source C:/Users/ASUS/AppData/Local/vcpkg/downloads/open-source-parsers-jsoncpp-1.9.6.tar.gz
+-- Using source at E:/hashpassgpu/build/vcpkg_installed/vcpkg/blds/jsoncpp/src/1.9.6-29ceffc35f.clean
+-- Configuring x64-windows
+-- Building x64-windows-dbg
+-- Building x64-windows-rel
+-- Fixing pkgconfig file: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/jsoncpp_x64-windows/lib/pkgconfig/jsoncpp.pc
+-- Using cached msys2-mingw-w64-x86_64-pkgconf-1~2.4.3-1-any.pkg.tar.zst
+-- Using cached msys2-msys2-runtime-3.6.2-2-x86_64.pkg.tar.zst
+-- Using msys root at C:/Users/ASUS/AppData/Local/vcpkg/downloads/tools/msys2/9272adbcaf19caef
+-- Fixing pkgconfig file: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/jsoncpp_x64-windows/debug/lib/pkgconfig/jsoncpp.pc
+-- Installing: E:/hashpassgpu/build/vcpkg_installed/vcpkg/pkgs/jsoncpp_x64-windows/share/jsoncpp/copyright
+-- Performing post-build validation

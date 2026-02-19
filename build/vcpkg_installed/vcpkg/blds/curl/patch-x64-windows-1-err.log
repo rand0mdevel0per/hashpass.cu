@@ -1,0 +1,3 @@
+Checking patch CMake/curl-config.in.cmake...
+Hunk #1 succeeded at 112 (offset -26 lines).
+Applied patch CMake/curl-config.in.cmake cleanly.

@@ -1,0 +1,7 @@
+# ninja log v7
+16	910	7931810092806827	src/lib_json/CMakeFiles/jsoncpp_lib.dir/json_writer.cpp.obj	42f84d499aa9f52d
+11	913	7931810092753959	src/lib_json/CMakeFiles/jsoncpp_lib.dir/json_value.cpp.obj	451037e589124369
+3	955	7931810092671249	src/lib_json/CMakeFiles/jsoncpp_lib.dir/json_reader.cpp.obj	b714a5a269dc5460
+955	1620	7931810108135439	bin/jsoncpp.dll	636fa600e4e44d69
+955	1620	7931810108135439	lib/jsoncpp.lib	636fa600e4e44d69
+1621	1703	7931810108842000	CMakeFiles/install.util	22316c1c82387972
