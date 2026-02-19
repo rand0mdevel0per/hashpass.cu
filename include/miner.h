@@ -80,15 +80,33 @@ public:
     explicit PuzzleAPIClient(const std::string& base_url = "https://pow.147269358.xyz");
     ~PuzzleAPIClient();
     
+    // 连接WebSocket获取sessionToken
+    bool connectWebSocket(const std::string& turnstile_token);
+    
+    // 获取当前sessionToken
+    std::string getSessionToken() const { return session_token_; }
+    
+    // 获取traceData
+    std::string getTraceData() const { return trace_data_; }
+    
+    // 通知服务器开始挖矿
+    bool notifyMiningStart();
+    
+    // 通知服务器停止挖矿
+    bool notifyMiningStop();
+    
+    // 汇报算力
+    bool reportHashrate(double hash_rate);
+    
     PuzzleResponse fetchPuzzle(
         const std::string& visitor_id,
-        const std::string& auth_token = ""
+        const std::string& session_token
     );
     
     // 提交解并获取邀请码
     SubmitResponse submitSolution(
         const std::string& visitor_id,
-        const std::string& auth_token,
+        const std::string& session_token,
         const std::string& seed,
         uint64_t nonce,
         const std::string& hash
@@ -97,6 +115,11 @@ public:
 private:
     std::string base_url_;
     void* curl_handle_;
+    std::string session_token_;
+    std::string trace_data_;
+    
+    // 获取Cloudflare trace
+    std::string fetchTraceData();
 };
 
 // GPU矿工类

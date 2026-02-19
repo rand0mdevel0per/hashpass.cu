@@ -193,6 +193,11 @@ int main(int argc, char** argv) {
     // 创建API客户端
     PuzzleAPIClient api_client(args.api_url);
     
+    // 连接WebSocket获取sessionToken
+    if (!args.auth_token.empty()) {
+        api_client.connectWebSocket(args.auth_token);
+    }
+    
     // 设置进度回调（实时更新显示）
     std::string current_seed = "";
     uint32_t current_difficulty = 0;
@@ -207,8 +212,8 @@ int main(int argc, char** argv) {
     
     // 挖矿循环
     while (g_running) {
-        // 获取最新题目
-        auto puzzle = api_client.fetchPuzzle(args.visitor_id, args.auth_token);
+        // 获取最新题目 - 使用 session_token
+        auto puzzle = api_client.fetchPuzzle(args.visitor_id, api_client.getSessionToken());
         
         if (!puzzle.valid) {
             std::cerr << "[错误] 无法获取题目，5秒后重试..." << std::endl;
@@ -267,11 +272,24 @@ int main(int argc, char** argv) {
             std::cout << "║   平均速率:   " << std::setw(58) << utils::formatHashRate(result.hash_rate) << "║" << std::endl;
             std::cout << "╚══════════════════════════════════════════════════════════════════════════╝" << std::endl;
             
-            // 保存到文件
-            std::ofstream outFile("solution.txt");
+            // 提交解到API - 使用 session_token
+            std::cout << "\n📡 正在提交解到API..." << std::endl;
+            SubmitResponse submit_result = api_client.submitSolution(
+                args.visitor_id,
+                api_client.getSessionToken(),
+                result.seed,
+                result.nonce,
+                result.hash_hex
+            );
+            
+            // 追加保存到文件
+            std::ofstream outFile("solutions.txt", std::ios::app);
             if (outFile.is_open()) {
+                auto now = std::chrono::system_clock::now();
+                auto time_t_now = std::chrono::system_clock::to_time_t(now);
+                
                 outFile << "═══════════════════════════════════════════════════════════════" << std::endl;
-                outFile << "找到解! - " << std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()) << std::endl;
+                outFile << "找到解! - " << time_t_now << std::endl;
                 outFile << "═══════════════════════════════════════════════════════════════" << std::endl;
                 outFile << "Seed: " << result.seed << std::endl;
                 outFile << "Nonce: " << result.nonce << std::endl;
@@ -281,11 +299,37 @@ int main(int argc, char** argv) {
                 outFile << "总哈希数: " << result.hash_count << std::endl;
                 outFile << "平均速率: " << utils::formatHashRate(result.hash_rate) << std::endl;
                 outFile << "═══════════════════════════════════════════════════════════════" << std::endl;
-                outFile << "提交到API:" << std::endl;
-                outFile << "{\"nonce\": " << result.nonce << ", \"hash\": \"" << result.hash_hex << "\"}" << std::endl;
+                outFile << "API提交:" << std::endl;
+                outFile << "  visitorId: " << args.visitor_id << std::endl;
+                outFile << "  nonce: " << result.nonce << std::endl;
+                outFile << "  hash: " << result.hash_hex << std::endl;
                 outFile << "═══════════════════════════════════════════════════════════════" << std::endl;
+                outFile << "提交结果:" << std::endl;
+                outFile << "  成功: " << (submit_result.success ? "是" : "否") << std::endl;
+                outFile << "  消息: " << submit_result.message << std::endl;
+                if (!submit_result.invite_code.empty()) {
+                    outFile << "  邀请码: " << submit_result.invite_code << std::endl;
+                }
+                if (!submit_result.affiliate_url.empty()) {
+                    outFile << "  Aff链接: " << submit_result.affiliate_url << std::endl;
+                }
+                outFile << "═══════════════════════════════════════════════════════════════" << std::endl;
+                outFile << std::endl;
                 outFile.close();
-                std::cout << "\n💾 解已保存到 solution.txt" << std::endl;
+                std::cout << "\n💾 解已追加保存到 solutions.txt" << std::endl;
+            }
+            
+            // 显示提交结果
+            if (submit_result.success) {
+                std::cout << "\n✅ 提交成功!" << std::endl;
+                if (!submit_result.invite_code.empty()) {
+                    std::cout << "🎁 邀请码: " << submit_result.invite_code << std::endl;
+                }
+                if (!submit_result.affiliate_url.empty()) {
+                    std::cout << "🔗 Aff链接: " << submit_result.affiliate_url << std::endl;
+                }
+            } else {
+                std::cout << "\n❌ 提交失败: " << submit_result.message << std::endl;
             }
             
             if (!config.continuous_mode) {
@@ -294,7 +338,7 @@ int main(int argc, char** argv) {
             
             std::cout << "\n[轮询] 等待新题目..." << std::endl;
         } else if (!g_running) {
-            std::cout << "\n\n⏹️  挖矿已停止" << std::endl;
+            std::cout << "\n\n⏹️ 挖矿已停止" << std::endl;
             break;
         }
         

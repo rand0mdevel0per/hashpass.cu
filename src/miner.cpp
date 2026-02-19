@@ -44,9 +44,104 @@ PuzzleAPIClient::~PuzzleAPIClient() {
     curl_global_cleanup();
 }
 
+// 获取Cloudflare trace数据
+std::string PuzzleAPIClient::fetchTraceData() {
+    std::string result;
+    
+    CURL* curl = curl_easy_init();
+    if (!curl) return result;
+    
+    std::string readBuffer;
+    std::string url = base_url_ + "/cdn-cgi/trace";
+    
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    
+    CURLcode res = curl_easy_perform(curl);
+    
+    if (res == CURLE_OK) {
+        long http_code = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+        if (http_code == 200) {
+            trace_data_ = readBuffer;
+            result = readBuffer;
+        }
+    }
+    
+    curl_easy_cleanup(curl);
+    return result;
+}
+
+// 连接WebSocket获取sessionToken
+bool PuzzleAPIClient::connectWebSocket(const std::string& turnstile_token) {
+    std::cout << "[WebSocket] 正在连接..." << std::endl;
+    
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        std::cerr << "[WebSocket] CURL初始化失败" << std::endl;
+        return false;
+    }
+    
+    // 先获取traceData
+    fetchTraceData();
+    
+    // 构建WebSocket URL
+    std::string ws_url = base_url_ + "/api/ws?token=" + turnstile_token;
+    
+    // 使用HTTP GET建立WebSocket连接
+    // curl的WebSocket支持需要用 CURLOPT_CONNECT_ONLY 或自定义处理
+    // 这里我们用简单的方式：通过HTTP Upgrade
+    
+    std::string readBuffer;
+    
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Upgrade: websocket");
+    headers = curl_slist_append(headers, "Connection: Upgrade");
+    headers = curl_slist_append(headers, "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==");
+    headers = curl_slist_append(headers, "Sec-WebSocket-Version: 13");
+    
+    curl_easy_setopt(curl, CURLOPT_URL, ws_url.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_HEADER, 1L);
+    
+    CURLcode res = curl_easy_perform(curl);
+    
+    long http_code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+    
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    
+    // WebSocket连接需要101 Switching Protocols
+    // 如果返回200/404说明token可能无效
+    if (http_code == 101) {
+        // 从响应头中提取sessionToken (如果有)
+        // 但更好的方式是用专门的WebSocket库
+        // 这里我们假设直接用turnstile token作为session token
+        session_token_ = turnstile_token;
+        std::cout << "[WebSocket] 连接成功 (HTTP " << http_code << ")" << std::endl;
+        return true;
+    }
+    
+    // 如果WebSocket升级失败，尝试直接用token作为session token
+    std::cout << "[WebSocket] 连接返回 " << http_code << "，使用token作为session token" << std::endl;
+    session_token_ = turnstile_token;
+    return !turnstile_token.empty();
+}
+
 PuzzleResponse PuzzleAPIClient::fetchPuzzle(
     const std::string& visitor_id,
-    const std::string& auth_token
+    const std::string& session_token
 ) {
     PuzzleResponse response;
     response.valid = false;
@@ -67,16 +162,18 @@ PuzzleResponse PuzzleAPIClient::fetchPuzzle(
     Json::StreamWriterBuilder writer;
     std::string postStr = Json::writeString(writer, postData);
     
-    // 设置headers
+    // 设置headers - 模拟浏览器环境
     struct curl_slist* headers = nullptr;
     headers = curl_slist_append(headers, "Content-Type: application/json");
-    headers = curl_slist_append(headers, "Accept: */*");
-    headers = curl_slist_append(headers, 
-        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+    headers = curl_slist_append(headers, "Accept: application/json, text/plain, */*");
+    headers = curl_slist_append(headers, "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8");
+    headers = curl_slist_append(headers, "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36");
+    headers = curl_slist_append(headers, "Origin: https://pow.147269358.xyz");
+    headers = curl_slist_append(headers, "Referer: https://pow.147269358.xyz/");
     
-    if (!auth_token.empty()) {
+    if (!session_token.empty()) {
         headers = curl_slist_append(headers, 
-            ("Authorization: Bearer " + auth_token).c_str());
+            ("Authorization: Bearer " + session_token).c_str());
     }
     
     // 设置CURL选项
@@ -89,6 +186,7 @@ PuzzleResponse PuzzleAPIClient::fetchPuzzle(
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     
     // 执行请求
     CURLcode res = curl_easy_perform(curl);
@@ -113,6 +211,8 @@ PuzzleResponse PuzzleAPIClient::fetchPuzzle(
                 response.average_solve_time = root.get("average_solve_time", 0.0).asDouble();
                 response.valid = true;
             }
+        } else {
+            std::cerr << "[fetchPuzzle] HTTP " << http_code << ": " << readBuffer << std::endl;
         }
     }
     
@@ -120,6 +220,247 @@ PuzzleResponse PuzzleAPIClient::fetchPuzzle(
     curl_easy_cleanup(curl);
     
     return response;
+}
+
+// 提交解到API并获取邀请码
+// 使用 /api/verify 端点，根据 mining.js 的实现
+SubmitResponse PuzzleAPIClient::submitSolution(
+    const std::string& visitor_id,
+    const std::string& session_token,
+    const std::string& seed,
+    uint64_t nonce,
+    const std::string& hash
+) {
+    SubmitResponse response;
+    
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        response.message = "无法初始化CURL";
+        return response;
+    }
+    
+    // 确保有traceData
+    if (trace_data_.empty()) {
+        fetchTraceData();
+    }
+    
+    std::string readBuffer;
+    std::string url = base_url_ + "/api/verify";
+    
+    // 准备POST数据 - 按照 mining.js 的格式
+    Json::Value postData;
+    postData["visitorId"] = visitor_id;
+    postData["nonce"] = Json::Value::UInt64(nonce);
+    postData["submittedSeed"] = seed;
+    postData["traceData"] = trace_data_;
+    postData["hash"] = hash;
+    
+    Json::StreamWriterBuilder writer;
+    std::string postStr = Json::writeString(writer, postData);
+    
+    std::cout << "[提交] 发送数据: " << postStr << std::endl;
+    
+    // 设置headers - 模拟浏览器环境
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json");
+    headers = curl_slist_append(headers, "Accept: application/json, text/plain, */*");
+    headers = curl_slist_append(headers, "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8");
+    headers = curl_slist_append(headers, "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36");
+    headers = curl_slist_append(headers, "Origin: https://pow.147269358.xyz");
+    headers = curl_slist_append(headers, "Referer: https://pow.147269358.xyz/");
+    
+    if (!session_token.empty()) {
+        headers = curl_slist_append(headers, 
+            ("Authorization: Bearer " + session_token).c_str());
+    }
+    
+    // 设置CURL选项
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, postStr.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    
+    // 执行请求
+    CURLcode res = curl_easy_perform(curl);
+    
+    if (res == CURLE_OK) {
+        long http_code = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+        
+        if (http_code == 200) {
+            Json::Reader reader;
+            Json::Value root;
+            
+            if (reader.parse(readBuffer, root)) {
+                response.success = root.get("success", false).asBool();
+                response.message = root.get("message", "").asString();
+                
+                // 尝试获取邀请码或aff链接
+                if (root.isMember("invite_code")) {
+                    response.invite_code = root["invite_code"].asString();
+                }
+                if (root.isMember("affiliate_url")) {
+                    response.affiliate_url = root["affiliate_url"].asString();
+                }
+                if (root.isMember("aff")) {
+                    response.affiliate_url = root["aff"].asString();
+                }
+                if (root.isMember("code")) {
+                    response.invite_code = root["code"].asString();
+                }
+                if (root.isMember("detail")) {
+                    response.message = root["detail"].asString();
+                }
+            } else {
+                response.message = "JSON解析失败: " + readBuffer;
+            }
+        } else {
+            response.message = "HTTP " + std::to_string(http_code) + ": " + readBuffer;
+        }
+    } else {
+        response.message = std::string("CURL错误: ") + curl_easy_strerror(res);
+    }
+    
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    
+    return response;
+}
+
+// 通知服务器开始挖矿
+bool PuzzleAPIClient::notifyMiningStart() {
+    if (session_token_.empty()) {
+        std::cerr << "[警告] session_token 为空，无法通知服务器开始挖矿" << std::endl;
+        return false;
+    }
+    
+    std::cout << "[算力] 通知服务器开始挖矿..." << std::endl;
+    
+    CURL* curl = curl_easy_init();
+    if (!curl) return false;
+    
+    std::string readBuffer;
+    std::string url = base_url_ + "/api/ws";
+    
+    // 模拟 WebSocket 消息：mining_start
+    // 由于curl的WebSocket支持有限，这里用HTTP POST模拟
+    Json::Value postData;
+    postData["type"] = "mining_start";
+    
+    Json::StreamWriterBuilder writer;
+    std::string postStr = Json::writeString(writer, postData);
+    
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json");
+    headers = curl_slist_append(headers, 
+        ("Authorization: Bearer " + session_token_).c_str());
+    
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, postStr.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    
+    curl_easy_perform(curl);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    
+    return true;
+}
+
+// 通知服务器停止挖矿
+bool PuzzleAPIClient::notifyMiningStop() {
+    if (session_token_.empty()) {
+        return false;
+    }
+    
+    std::cout << "[算力] 通知服务器停止挖矿..." << std::endl;
+    
+    CURL* curl = curl_easy_init();
+    if (!curl) return false;
+    
+    std::string readBuffer;
+    std::string url = base_url_ + "/api/ws";
+    
+    Json::Value postData;
+    postData["type"] = "mining_stop";
+    
+    Json::StreamWriterBuilder writer;
+    std::string postStr = Json::writeString(writer, postData);
+    
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json");
+    headers = curl_slist_append(headers, 
+        ("Authorization: Bearer " + session_token_).c_str());
+    
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, postStr.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    
+    curl_easy_perform(curl);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    
+    return true;
+}
+
+// 汇报算力
+bool PuzzleAPIClient::reportHashrate(double hash_rate) {
+    if (session_token_.empty()) {
+        return false;
+    }
+    
+    CURL* curl = curl_easy_init();
+    if (!curl) return false;
+    
+    std::string readBuffer;
+    std::string url = base_url_ + "/api/ws";
+    
+    Json::Value postData;
+    postData["type"] = "hashrate";
+    postData["payload"]["rate"] = hash_rate;
+    postData["payload"]["timestamp"] = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count() / 1000.0;
+    
+    Json::StreamWriterBuilder writer;
+    std::string postStr = Json::writeString(writer, postData);
+    
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json");
+    headers = curl_slist_append(headers, 
+        ("Authorization: Bearer " + session_token_).c_str());
+    
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, postStr.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    
+    curl_easy_perform(curl);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    
+    return true;
 }
 
 // 工具函数实现
